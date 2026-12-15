@@ -1,8 +1,10 @@
 #include "../Abi/AbiSmokeTests.h"
 
+#include <coroutine>
+#include <winrt/base.h>
+#include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.ApplicationModel.Core.h>
 #include <winrt/Windows.UI.Core.h>
-#include <winrt/Windows.Foundation.h>
 
 #include <windows.h>
 
@@ -12,7 +14,9 @@ using namespace Windows::UI::Core;
 
 namespace
 {
-    struct App final : winrt::implements<App, IFrameworkViewSource, IFrameworkView>
+    // C++/WinRT derives its heap implementation from this type, so it must
+    // not be declared final.
+    struct App : winrt::implements<App, IFrameworkViewSource, IFrameworkView>
     {
         IFrameworkView CreateView()
         {
@@ -38,9 +42,6 @@ namespace
 
         void Run()
         {
-            // The ABI check is intentionally small and runs before the event loop.
-            // A failure is sent to the debugger; the host remains available for
-            // platform diagnostics rather than pretending the game has launched.
             const HRESULT abiResult = hn::abi::RunAbiSmokeTests();
             if (FAILED(abiResult))
             {
