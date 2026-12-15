@@ -56,7 +56,7 @@ jobs:
       - name: Detect installed UWP Windows SDK
         shell: pwsh
         run: |
-          $sdkRoot = Join-Path $env:ProgramFilesx86 'Windows Kits\10\DesignTime\CommonConfiguration\Neutral\UAP'
+          $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\DesignTime\CommonConfiguration\Neutral\UAP'
           if (-not (Test-Path $sdkRoot)) { throw "UWP SDK design-time folder was not found: $sdkRoot" }
           $sdk = Get-ChildItem -Path $sdkRoot -Directory |
             Where-Object { Test-Path (Join-Path $_.FullName 'Windows.props') } |
