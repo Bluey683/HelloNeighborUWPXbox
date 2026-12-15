@@ -74,7 +74,57 @@ jobs:
             throw 'UWP Windows.props is missing after installing the UWP C++ components.'
           }
           $sdk = $props | Where-Object { $_.FullName -match '\\UAP\\(?<version>10\.0\.[0-9]+\.0)\\Windows\.props$' } |
-            Sort-Object { [version]$Matches.version } -Descending | Select-Object -First 1
+            Sort-Object { [version]([regex]::Match($_.FullName, '\\UAP\\(10\.0\.[0-9]+\.0)\\Windows\.props
+          if (-not $sdk) {
+            Write-Host 'Windows.props files found:'
+            $props | Select-Object -ExpandProperty FullName
+            throw 'Windows.props exists, but no UAP SDK version folder was found.'
+          }
+          $version = [regex]::Match($sdk.FullName, '\\UAP\\(10\.0\.[0-9]+\.0)\\Windows\.props$').Groups[1].Value
+          "WINDOWS_SDK_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Using UWP Windows SDK $version at $($sdk.FullName)"
+      - name: Initialize MSVC x64 and build from CMD
+        shell: cmd
+        run: |
+          @echo off
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALLDIR=%%i"
+          if not defined VSINSTALLDIR exit /b 1
+          if not exist "%VSINSTALLDIR%\VC\Auxiliary\Build\vcvars64.bat" exit /b 1
+          call "%VSINSTALLDIR%\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          echo ==== Locate MSVC compiler (x64) ====
+          set "CL_EXE="
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find VC\Tools\MSVC\*\bin\Hostx64\x64\cl.exe`) do set "CL_EXE=%%i"
+          if not defined CL_EXE (
+            echo ERROR: cl.exe was not found in the MSVC x64 toolset.
+            dir "%VSINSTALLDIR%\VC\Tools\MSVC"
+            exit /b 1
+          )
+          if not exist "%CL_EXE%" (
+            echo ERROR: MSVC compiler path does not exist: "%CL_EXE%"
+            exit /b 1
+          )
+          echo MSVC x64 compiler found: "%CL_EXE%"
+          echo ==== Restore legacy C++ NuGet packages ====
+          nuget restore .\packages.config -PackagesDirectory .\packages -NonInteractive
+          if errorlevel 1 exit /b 1
+          if not exist ".\packages\Microsoft.Windows.CppWinRT.3.0.260818.1\build\native\Microsoft.Windows.CppWinRT.targets" (
+            echo ERROR: C++/WinRT NuGet build targets were not restored.
+            exit /b 1
+          )
+          echo ==== Build x64 ====
+          msbuild .\HelloNeighborUWPXbox.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=%WINDOWS_SDK_VERSION% /p:AppxPackage=false /p:GenerateAppxPackageOnBuild=false /verbosity:minimal
+      - name: Upload build output
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HelloNeighborUWPXbox-x64
+          path: |
+            x64/Release/
+            **/HelloNeighborUWPXbox.exe
+          if-no-files-found: warn
+          retention-days: 7
+).Groups[1].Value) } -Descending | Select-Object -First 1
           if (-not $sdk) {
             Write-Host 'Windows.props files found:'
             $props | Select-Object -ExpandProperty FullName
