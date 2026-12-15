@@ -1,0 +1,65 @@
+name: Xbox UWP C++ Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**.cpp'
+      - '**.h'
+      - '**.vcxproj'
+      - '**.appxmanifest'
+      - '.github/workflows/build.yml'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate project and package XML
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate XML files
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          files = [
+              pathlib.Path('HelloNeighborUWPXbox.vcxproj'),
+              pathlib.Path('Package.appxmanifest'),
+          ]
+          for path in files:
+              if not path.is_file():
+                  raise SystemExit(f'Missing required file: {path}')
+              ET.parse(path)
+              print(f'XML OK: {path}')
+          PY
+
+  build:
+    name: Build native C++ host (x64)
+    runs-on: windows-2022
+    needs: validate
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Locate MSBuild
+        uses: microsoft/setup-msbuild@v2
+      - name: Build UWP host
+        shell: pwsh
+        run: |
+          msbuild .\HelloNeighborUWPXbox.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=x64 /p:AppxPackage=false /p:GenerateAppxPackageOnBuild=false /verbosity:minimal
+      - name: Upload build output
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HelloNeighborUWPXbox-x64
+          path: |
+            x64/Release/
+            **/HelloNeighborUWPXbox.exe
+          if-no-files-found: warn
+          retention-days: 7
