@@ -60,9 +60,9 @@ jobs:
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
           if (-not $vsPath -or -not (Test-Path $installer)) { throw 'Visual Studio Installer was not found.' }
-          $arguments = @('modify', '--installPath', $vsPath, '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.26100', '--add', 'Microsoft.VisualStudio.ComponentGroup.UWP.Support', '--add', 'Microsoft.VisualStudio.ComponentGroup.UWP.VC', '--quiet', '--norestart')
+          $arguments = @('modify', '--installPath', $vsPath, '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.26100', '--add', 'Microsoft.VisualStudio.ComponentGroup.UWP.NetCoreAndStandard', '--add', 'Microsoft.VisualStudio.ComponentGroup.UWP.VC.v142', '--quiet', '--norestart')
           $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "Visual Studio component installation failed with exit code $($process.ExitCode)." }
+          if ($process.ExitCode -ne 0) { Write-Host "Visual Studio Installer exit code: $($process.ExitCode)"; Get-ChildItem (Join-Path $env:TEMP 'dd_*') -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName; throw 'Failed to add the required UWP C++ components.' }
       - name: Detect installed UWP Windows SDK
         shell: pwsh
         run: |
