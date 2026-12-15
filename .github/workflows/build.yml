@@ -60,7 +60,7 @@ jobs:
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
           if (-not $vsPath -or -not (Test-Path $installer)) { throw 'Visual Studio Installer was not found.' }
-          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.ComponentGroup.UWP.Support --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --includeRecommended --quiet --norestart
+          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.ComponentGroup.UWP.Support --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --add Microsoft.VisualStudio.Component.Windows11SDK.22621 --includeRecommended --quiet --norestart
           $installerExitCode = $LASTEXITCODE
           if ($installerExitCode -ne 0) {
             Write-Host "Visual Studio Installer exit code: $installerExitCode"
@@ -73,7 +73,7 @@ jobs:
       - name: Verify UWP Windows SDK
         shell: pwsh
         run: |
-          $sdkVersion = '10.0.26100.0'
+          $sdkVersion = '10.0.22621.0'
           $windowsProps = Get-ChildItem -Path 'C:\Program Files' -Filter Windows.props -File -Recurse -ErrorAction SilentlyContinue
           if (-not $windowsProps) {
             throw 'Windows.props was not found anywhere under C:\Program Files after UWP component installation.'
