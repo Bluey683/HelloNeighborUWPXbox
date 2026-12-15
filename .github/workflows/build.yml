@@ -53,6 +53,16 @@ jobs:
         uses: microsoft/setup-msbuild@v2
         with:
           msbuild-architecture: x64
+      - name: Install UWP SDK and C++ UWP build tools
+        shell: pwsh
+        run: |
+          $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vs_installer.exe'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+          if (-not $vsPath -or -not (Test-Path $installer)) { throw 'Visual Studio Installer was not found.' }
+          $arguments = @('modify', '--installPath', $vsPath, '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.26100', '--add', 'Microsoft.VisualStudio.ComponentGroup.UWP.Support', '--add', 'Microsoft.VisualStudio.ComponentGroup.UWP.VC', '--quiet', '--wait', '--norestart')
+          $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Visual Studio component installation failed with exit code $($process.ExitCode)." }
       - name: Detect installed UWP Windows SDK
         shell: pwsh
         run: |
