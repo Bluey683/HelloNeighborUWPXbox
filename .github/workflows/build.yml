@@ -53,7 +53,7 @@ jobs:
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
           if (-not $vsPath -or -not (Test-Path $installer)) { throw 'Visual Studio Installer or installation was not found.' }
-          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.Workload.Universal --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --includeRecommended --quiet --norestart
+          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.Workload.Universal --add Microsoft.VisualStudio.ComponentGroup.UWP.Support --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --includeRecommended --quiet --norestart
           if ($LASTEXITCODE -ne 0) { throw "Visual Studio UWP component installation failed with exit code $LASTEXITCODE" }
       - name: Verify Windows SDK and UWP targets
         shell: pwsh
@@ -64,14 +64,15 @@ jobs:
           $uapPlatform = Join-Path $sdkRoot "Platforms\UAP\$sdkVersion"
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
-          $uwpTargets = Join-Path $vsPath 'MSBuild\Microsoft\WindowsXaml\v17.0\Microsoft.Windows.UI.Xaml.Cpp.targets'
+          $uwpTargetName = 'Microsoft.Windows.UI.Xaml.Cpp.targets'
+          $uwpTargets = Get-ChildItem -Path @($vsPath, (Join-Path ${env:ProgramFiles(x86)} 'MSBuild')) -Filter $uwpTargetName -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not (Test-Path $sdkInclude)) { throw "Windows SDK headers not found: $sdkInclude" }
           if (-not (Test-Path $uapPlatform)) { throw "UWP platform SDK not found: $uapPlatform" }
-          if (-not (Test-Path $uwpTargets)) { throw "UWP C++ MSBuild target not found: $uwpTargets. The UWP C++ workload did not install correctly." }
+          if (-not $uwpTargets) { throw "UWP C++ MSBuild target '$uwpTargetName' was not found under Visual Studio or shared MSBuild. The UWP C++ workload did not install correctly." }
           "WINDOWS_SDK_VERSION=$sdkVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host "Using Windows SDK $sdkVersion"
           Write-Host "UWP platform: $uapPlatform"
-          Write-Host "UWP MSBuild target: $uwpTargets"
+          Write-Host "UWP MSBuild target: $($uwpTargets.FullName)"
       - name: Initialize MSVC x64 and build
         shell: cmd
         run: |
