@@ -1,5 +1,9 @@
 #pragma once
 
+// Make the standard C++20 coroutine library visible before C++/WinRT
+// performs its coroutine feature detection in winrt/base.h.
+#include <coroutine>
+
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.ApplicationModel.Core.h>
