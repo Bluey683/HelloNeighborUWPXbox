@@ -2,62 +2,117 @@
 #include "../Abi/AbiSmokeTests.h"
 
 #include <windows.h>
+#include <roapi.h>
+#include <winstring.h>
 
-using namespace winrt;
-using namespace Windows::ApplicationModel::Core;
-using namespace Windows::UI::Core;
+using Microsoft::WRL::ComPtr;
+using Microsoft::WRL::Make;
+using ABI::Windows::ApplicationModel::Core::ICoreApplicationStatics;
+using ABI::Windows::ApplicationModel::Core::IFrameworkView;
 
 namespace hn::host
 {
-    IFrameworkView App::CreateView()
+    HRESULT STDMETHODCALLTYPE App::CreateView(IFrameworkView** view)
     {
-        return *this;
-    }
-
-    void App::Initialize(CoreApplicationView const&)
-    {
-    }
-
-    void App::SetWindow(CoreWindow const& window)
-    {
-        m_window = window;
-        m_window.Closed([](CoreWindow const&, CoreWindowEventArgs const& args)
+        if (view == nullptr)
         {
-            args.Handled(false);
-        });
+            return E_POINTER;
+        }
+
+        *view = nullptr;
+        return Make<App>().CopyTo(view);
     }
 
-    void App::Load(hstring const&)
+    HRESULT STDMETHODCALLTYPE App::Initialize(
+        ABI::Windows::ApplicationModel::Core::ICoreApplicationView*)
     {
+        return S_OK;
     }
 
-    void App::Run()
+    HRESULT STDMETHODCALLTYPE App::SetWindow(
+        ABI::Windows::UI::Core::ICoreWindow* window)
+    {
+        if (window == nullptr)
+        {
+            return E_POINTER;
+        }
+
+        m_window = window;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE App::Load(HSTRING)
+    {
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE App::Run()
     {
         const HRESULT abiResult = hn::abi::RunAbiSmokeTests();
-        if (FAILED(abiResult))
+        OutputDebugStringW(FAILED(abiResult)
+            ? L"[HelloNeighborUWPXbox] Windows ABI smoke test failed.\n"
+            : L"[HelloNeighborUWPXbox] Windows ABI smoke test passed.\n");
+
+        if (!m_window)
         {
-            OutputDebugStringW(L"[HelloNeighborUWPXbox] Windows ABI smoke test failed.\n");
-        }
-        else
-        {
-            OutputDebugStringW(L"[HelloNeighborUWPXbox] Windows ABI smoke test passed.\n");
+            return S_OK;
         }
 
-        if (m_window)
+        ComPtr<ABI::Windows::UI::Core::ICoreDispatcher> dispatcher;
+        HRESULT hr = m_window->get_Dispatcher(&dispatcher);
+        if (FAILED(hr))
         {
-            m_window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessUntilQuit);
+            return hr;
         }
+
+        return dispatcher->ProcessEvents(
+            ABI::Windows::UI::Core::CoreProcessEventsOption_ProcessUntilQuit);
     }
 
-    void App::Uninitialize()
+    HRESULT STDMETHODCALLTYPE App::Uninitialize()
     {
-        m_window = nullptr;
+        m_window.Reset();
+        return S_OK;
     }
 }
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
-    init_apartment(apartment_type::single_threaded);
-    CoreApplication::Run(make<hn::host::App>());
-    return 0;
+    HRESULT hr = RoInitialize(RO_INIT_SINGLETHREADED);
+    if (FAILED(hr))
+    {
+        return static_cast<int>(hr);
+    }
+
+    HSTRING className = nullptr;
+    hr = WindowsCreateString(
+        L"Windows.ApplicationModel.Core.CoreApplication",
+        static_cast<UINT32>(sizeof(L"Windows.ApplicationModel.Core.CoreApplication") / sizeof(wchar_t) - 1),
+        &className);
+
+    ComPtr<ICoreApplicationStatics> coreApplication;
+    if (SUCCEEDED(hr))
+    {
+        hr = RoGetActivationFactory(
+            className,
+            IID_PPV_ARGS(&coreApplication));
+    }
+
+    if (className != nullptr)
+    {
+        WindowsDeleteString(className);
+    }
+
+    if (SUCCEEDED(hr))
+    {
+        ComPtr<ABI::Windows::ApplicationModel::Core::IFrameworkViewSource> source;
+        hr = Make<hn::host::App>().As(&source);
+        if (SUCCEEDED(hr))
+        {
+            hr = coreApplication->Run(source.Get());
+        }
+    }
+
+    RoUninitialize();
+    return FAILED(hr) ? static_cast<int>(hr) : 0;
 }
