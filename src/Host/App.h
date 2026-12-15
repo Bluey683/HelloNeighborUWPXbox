@@ -1,36 +1,39 @@
 #pragma once
 
-// Make the standard C++20 coroutine library visible before C++/WinRT
-// performs its coroutine feature detection in winrt/base.h.
-#include <coroutine>
-
-#include <winrt/base.h>
-#include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.ApplicationModel.Core.h>
-#include <winrt/Windows.UI.Core.h>
+#include <windows.h>
+#include <roapi.h>
+#include <windows.applicationmodel.core.h>
+#include <windows.ui.core.h>
+#include <wrl.h>
+#include <wrl/implements.h>
 
 namespace hn::host
 {
-    // CoreWindow-based UWP application host. No XAML dependency.
-    struct App : winrt::implements<
-        App,
-        winrt::Windows::ApplicationModel::Core::IFrameworkViewSource,
-        winrt::Windows::ApplicationModel::Core::IFrameworkView>
+    // Native WinRT ABI host: CoreWindow only, without C++/WinRT or XAML.
+    class App final : public Microsoft::WRL::RuntimeClass<
+        Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::WinRt>,
+        ABI::Windows::ApplicationModel::Core::IFrameworkViewSource,
+        ABI::Windows::ApplicationModel::Core::IFrameworkView>
     {
-        winrt::Windows::ApplicationModel::Core::IFrameworkView CreateView();
+        InspectableClass(L"HelloNeighborUWPXbox.App", BaseTrust);
 
-        void Initialize(
-            winrt::Windows::ApplicationModel::Core::CoreApplicationView const& view);
+    public:
+        HRESULT STDMETHODCALLTYPE CreateView(
+            ABI::Windows::ApplicationModel::Core::IFrameworkView** view) override;
 
-        void SetWindow(winrt::Windows::UI::Core::CoreWindow const& window);
+        HRESULT STDMETHODCALLTYPE Initialize(
+            ABI::Windows::ApplicationModel::Core::ICoreApplicationView* applicationView) override;
 
-        void Load(winrt::hstring const& entryPoint);
+        HRESULT STDMETHODCALLTYPE SetWindow(
+            ABI::Windows::UI::Core::ICoreWindow* window) override;
 
-        void Run();
+        HRESULT STDMETHODCALLTYPE Load(HSTRING entryPoint) override;
 
-        void Uninitialize();
+        HRESULT STDMETHODCALLTYPE Run() override;
+
+        HRESULT STDMETHODCALLTYPE Uninitialize() override;
 
     private:
-        winrt::Windows::UI::Core::CoreWindow m_window{ nullptr };
+        Microsoft::WRL::ComPtr<ABI::Windows::UI::Core::ICoreWindow> m_window;
     };
 }
