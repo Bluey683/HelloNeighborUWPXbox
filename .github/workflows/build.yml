@@ -73,8 +73,15 @@ jobs:
             exit /b 1
           )
           echo MSVC x64 compiler found: "%CL_EXE%"
-          echo ==== Restore C++/WinRT NuGet and build x64 ====
-          msbuild .\HelloNeighborUWPXbox.vcxproj /restore /m /t:Build /p:Configuration=Release /p:Platform=x64 /p:AppxPackage=false /p:GenerateAppxPackageOnBuild=false /verbosity:minimal
+          echo ==== Restore legacy C++ NuGet packages ====
+          nuget restore .\packages.config -PackagesDirectory .\packages -NonInteractive
+          if errorlevel 1 exit /b 1
+          if not exist ".\packages\Microsoft.Windows.CppWinRT.3.0.260818.1\build\native\Microsoft.Windows.CppWinRT.targets" (
+            echo ERROR: C++/WinRT NuGet build targets were not restored.
+            exit /b 1
+          )
+          echo ==== Build x64 ====
+          msbuild .\HelloNeighborUWPXbox.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=x64 /p:AppxPackage=false /p:GenerateAppxPackageOnBuild=false /verbosity:minimal
       - name: Upload build output
         if: success()
         uses: actions/upload-artifact@v4
