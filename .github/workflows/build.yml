@@ -47,12 +47,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Locate MSBuild
+      - name: Locate MSBuild x64
         uses: microsoft/setup-msbuild@v2
-      - name: Build UWP host
-        shell: pwsh
+        with:
+          msbuild-architecture: x64
+      - name: Initialize MSVC x64 and build from CMD
+        shell: cmd
         run: |
-          msbuild .\HelloNeighborUWPXbox.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=x64 /p:AppxPackage=false /p:GenerateAppxPackageOnBuild=false /verbosity:minimal
+          @echo off
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALLDIR=%%i"
+          if not defined VSINSTALLDIR exit /b 1
+          call "%VSINSTALLDIR%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          echo ==== MSVC compiler (x64) ====
+          where cl
+          if errorlevel 1 exit /b 1
+          cl /Bv
+          echo ==== Restore C++/WinRT NuGet and build x64 ====
+          msbuild .\HelloNeighborUWPXbox.vcxproj /restore /m /t:Build /p:Configuration=Release /p:Platform=x64 /p:AppxPackage=false /p:GenerateAppxPackageOnBuild=false /verbosity:minimal
       - name: Upload build output
         if: success()
         uses: actions/upload-artifact@v4
