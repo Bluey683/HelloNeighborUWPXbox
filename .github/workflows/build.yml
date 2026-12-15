@@ -44,7 +44,7 @@ jobs:
 
   build:
     name: Build native C++ host (x64)
-    runs-on: windows-2022
+    runs-on: windows-2025-vs2026
     needs: validate
     steps:
       - name: Checkout
