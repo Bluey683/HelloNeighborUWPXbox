@@ -1,39 +1,47 @@
 # Hello Neighbor UWP Xbox
 
-An experimental Xbox UWP project for a Hello Neighbor Xbox build, with planned multiplayer and mod support.
+An experimental native C++ project exploring a Hello Neighbor port to Xbox UWP.
 
-> **Development status:** early design/documentation stage. This repository currently does not contain a Unity project, native C++ solution, game binaries, or a working PC Steam compatibility runtime. The compatibility components below are planned work, not implemented features.
+> **No Unity is used.** The host and compatibility layers are intended to be native C++ and use the Xbox hardware through platform-supported APIs. This repository does not contain the original game's source code or binaries.
 
-## Planned compatibility architecture
+## Current status
 
-- **Xbox UWP host:** package lifecycle, CoreWindow, controller input, storage, and supported Xbox APIs.
-- **Win32 compatibility:** implement the desktop APIs proven necessary by the target PC build.
-- **WinRT:** use supported Windows Runtime APIs and add shims only where needed.
-- **Windows ABI / COM:** SDK-compatible ABI types, IUnknown, IInspectable, GUID/IID, HRESULT, HSTRING, vtables, and activation factories.
-- **Native module loading:** support only modules and loading behavior permitted by the Xbox package/runtime model.
-- **JIT:** investigate x64 dynamic code execution only after validating Xbox UWP memory and execution policy. JIT is not assumed to work; if dynamic code is restricted, use an allowed ahead-of-time/native strategy.
-- **Graphics and input:** map required rendering and input behavior to supported Xbox APIs.
+The first native host scaffold has been added:
 
-A Steam desktop game is not made UWP-compatible merely by packaging it. Its Windows API, graphics, audio, runtime, CPU execution, and Steam/DRM requirements must each be evaluated. Use game files and services only with the appropriate license and keep Steam authentication/DRM intact.
+- x64 Visual Studio C++ UWP project.
+- Xbox UWP package manifest and placeholder package logos.
+- CoreWindow-based application host (no XAML UI).
+- Initial Windows ABI smoke test using the SDK HSTRING functions.
 
-## Development prerequisites
+**This scaffold has not yet been compiled or deployed on an Xbox.** It is not a playable port, and the ABI test is only a first sanity check.
 
-The original project notes mention:
+## Architecture
 
-- Visual Studio 2017 + C++ UWP x64
-- Unity 2018.4.36f1 x64
-- Xbox Developer Mode
+- **Native C++ host:** application lifecycle and CoreWindow.
+- **Win32 compatibility:** implement only desktop APIs proven necessary by the exact PC build.
+- **WinRT / Windows ABI / COM:** use canonical declarations and functions from the Xbox/Windows SDK.
+- **Graphics:** use supported Xbox graphics APIs (targeting Direct3D); no software PC emulation is intended.
+- **CPU execution:** native code runs on the console CPU. x64 JIT/dynamic code generation is a separate feasibility test and is not assumed to be permitted by Xbox UWP.
+- **Input, audio and storage:** map the game's requirements to APIs supported by the Xbox package model.
 
-These are historical notes and have not been verified against a current Xbox SDK. Select the Visual Studio and Xbox SDK versions that match the actual console target.
+A Steam desktop game is not made UWP-compatible merely by packaging it. Its imports, graphics, audio, runtime, CPU execution, filesystem assumptions, and Steam/DRM requirements must each be evaluated. Keep Steam authentication/DRM intact and use game files only with the appropriate license.
 
-## First milestones
+## Build prerequisites
 
-1. Create and build a minimal Xbox UWP C++ host.
-2. Deploy it to an Xbox Dev Mode console and verify lifecycle, CoreWindow, controller, storage, and graphics.
-3. Add ABI/COM smoke tests using the Xbox SDK's canonical declarations.
-4. Inventory the exact target game's imports and runtime dependencies.
-5. Evaluate Win32/WinRT compatibility and JIT feasibility on-device before implementing those layers.
+- Visual Studio 2022 with the C++ Universal Windows Platform workload.
+- A Windows SDK and Xbox extension/SDK version supported by the target console.
+- Xbox Developer Mode for on-device deployment.
 
-See [docs/PORTING_ARCHITECTURE.md](docs/PORTING_ARCHITECTURE.md) for the detailed architecture and validation checklist.
+The project currently contains a baseline Windows SDK target version in its project file. Adjust it to the installed SDK and Xbox development environment before building. The package publisher identity must also match the certificate used to sign the package.
+
+## Next milestones
+
+1. Build the host with the intended Xbox SDK and fix any SDK-version-specific project settings.
+2. Deploy to Xbox Dev Mode and verify activation, CoreWindow lifecycle, controller input, storage, graphics, and audio.
+3. Expand ABI/COM tests for interface identity, reference counting, HRESULT handling, strings, and async completion.
+4. Inventory imports and runtime dependencies from the exact PC game build.
+5. Evaluate each required Win32 API and test JIT feasibility on-device before implementing a compatibility runtime.
+
+See [docs/PORTING_ARCHITECTURE.md](docs/PORTING_ARCHITECTURE.md) for the detailed plan.
 
 By: Onyx
