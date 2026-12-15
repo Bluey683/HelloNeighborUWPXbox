@@ -68,9 +68,11 @@ jobs:
             dir "%VSINSTALLDIR%\VC\Tools\MSVC"
             exit /b 1
           )
-          echo Using "%CL_EXE%"
-          "%CL_EXE%" /Bv
-          if errorlevel 1 exit /b 1
+          if not exist "%CL_EXE%" (
+            echo ERROR: MSVC compiler path does not exist: "%CL_EXE%"
+            exit /b 1
+          )
+          echo MSVC x64 compiler found: "%CL_EXE%"
           echo ==== Restore C++/WinRT NuGet and build x64 ====
           msbuild .\HelloNeighborUWPXbox.vcxproj /restore /m /t:Build /p:Configuration=Release /p:Platform=x64 /p:AppxPackage=false /p:GenerateAppxPackageOnBuild=false /verbosity:minimal
       - name: Upload build output
