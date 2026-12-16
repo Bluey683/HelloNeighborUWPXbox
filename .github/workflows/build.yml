@@ -46,23 +46,32 @@ jobs:
         uses: microsoft/setup-msbuild@v2
         with:
           msbuild-architecture: x64
-      - name: Install UWP C++ and Windows SDK components
+      - name: Install UWP C++ workload
         shell: pwsh
         run: |
           $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vs_installer.exe'
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
           if (-not $vsPath -or -not (Test-Path $installer)) { throw 'Visual Studio Installer or installation was not found.' }
-          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.Workload.Universal --add Microsoft.VisualStudio.ComponentGroup.UWP.Support --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --add Microsoft.VisualStudio.Component.Windows10SDK.19041 --add Microsoft.VisualStudio.Component.Windows11SDK.22621 --includeRecommended --quiet --norestart --wait
+
+          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.Workload.Universal --add Microsoft.VisualStudio.ComponentGroup.UWP.Support --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --quiet --norestart --wait
           $installerExitCode = $LASTEXITCODE
-          if ($installerExitCode -notin @(0, 3010)) { throw "Visual Studio UWP/Windows SDK component installation failed with exit code $installerExitCode" }
+          if ($installerExitCode -notin @(0, 3010)) { throw "Visual Studio UWP workload installation failed with exit code $installerExitCode" }
+
+          # Install the SDK using Microsoft's standalone SDK package. The VS
+          # installer may report success while leaving Windows Kits empty on hosted runners.
+          winget install --id Microsoft.WindowsSDK.10.0.22621 --exact --silent --accept-package-agreements --accept-source-agreements
+          if ($LASTEXITCODE -ne 0) { throw "Windows SDK installation through winget failed with exit code $LASTEXITCODE" }
       - name: Detect installed Windows SDK with UWP props
         shell: pwsh
         run: |
           $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
           $platformRoot = Join-Path $sdkRoot 'Platforms\UAP'
           $includeRoot = Join-Path $sdkRoot 'Include'
-          if (-not (Test-Path $platformRoot) -or -not (Test-Path $includeRoot)) { throw "Windows 10 SDK installation was not found under: $sdkRoot" }
+          if (-not (Test-Path $platformRoot) -or -not (Test-Path $includeRoot)) {
+            Get-ChildItem -Path (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits') -Force -ErrorAction SilentlyContinue | Select-Object FullName
+            throw "Windows 10 SDK installation was not found under: $sdkRoot"
+          }
 
           $sdkCandidates = @(
             Get-ChildItem -Path $platformRoot -Directory |
@@ -79,12 +88,10 @@ jobs:
             Get-ChildItem -Path $platformRoot -Force | Select-Object FullName
             Write-Host 'Installed SDK Include folders:'
             Get-ChildItem -Path $includeRoot -Directory | Select-Object FullName
-            throw "No Windows SDK with UAP Windows.props was found under $sdkRoot. The Windows SDK components may not have installed."
+            throw "No Windows SDK with UAP Windows.props was found under $sdkRoot."
           }
 
           $sdkVersion = $sdkCandidates[0].Name
-          $sdkInclude = Join-Path $includeRoot $sdkVersion
-          $uapPlatform = Join-Path $platformRoot $sdkVersion
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
           $uwpTargetName = 'Microsoft.Windows.UI.Xaml.Cpp.targets'
@@ -93,8 +100,6 @@ jobs:
 
           "WINDOWS_SDK_VERSION=$sdkVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host "Using installed Windows SDK $sdkVersion"
-          Write-Host "SDK headers: $sdkInclude"
-          Write-Host "UWP platform props: $(Join-Path $uapPlatform 'Windows.props')"
           Write-Host "UWP MSBuild target: $($uwpTargets.FullName)"
       - name: Initialize MSVC x64 and build
         shell: cmd
