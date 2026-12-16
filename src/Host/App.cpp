@@ -14,11 +14,7 @@ namespace hn::host
 {
     HRESULT STDMETHODCALLTYPE App::CreateView(IFrameworkView** view)
     {
-        if (view == nullptr)
-        {
-            return E_POINTER;
-        }
-
+        if (view == nullptr) return E_POINTER;
         *view = nullptr;
         return Make<App>().CopyTo(view);
     }
@@ -32,11 +28,7 @@ namespace hn::host
     HRESULT STDMETHODCALLTYPE App::SetWindow(
         ABI::Windows::UI::Core::ICoreWindow* window)
     {
-        if (window == nullptr)
-        {
-            return E_POINTER;
-        }
-
+        if (window == nullptr) return E_POINTER;
         m_window = window;
         return S_OK;
     }
@@ -53,17 +45,11 @@ namespace hn::host
             ? L"[HelloNeighborUWPXbox] Windows ABI smoke test failed.\n"
             : L"[HelloNeighborUWPXbox] Windows ABI smoke test passed.\n");
 
-        if (!m_window)
-        {
-            return S_OK;
-        }
+        if (!m_window) return S_OK;
 
         ComPtr<ABI::Windows::UI::Core::ICoreDispatcher> dispatcher;
         HRESULT hr = m_window->get_Dispatcher(&dispatcher);
-        if (FAILED(hr))
-        {
-            return hr;
-        }
+        if (FAILED(hr)) return hr;
 
         return dispatcher->ProcessEvents(
             ABI::Windows::UI::Core::CoreProcessEventsOption_ProcessUntilQuit);
@@ -79,18 +65,18 @@ namespace hn::host
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
     HRESULT hr = RoInitialize(RO_INIT_SINGLETHREADED);
-    if (FAILED(hr))
-    {
-        return static_cast<int>(hr);
-    }
+    if (FAILED(hr)) return static_cast<int>(hr);
 
     HSTRING className = nullptr;
+    constexpr wchar_t runtimeClass[] =
+        L"Windows.ApplicationModel.Core.CoreApplication";
+
     hr = WindowsCreateString(
-        L"Windows.ApplicationModel.Core.CoreApplication",
-        static_cast<UINT32>(sizeof(L"Windows.ApplicationModel.Core.CoreApplication") / sizeof(wchar_t) - 1),
+        runtimeClass,
+        static_cast<UINT32>((sizeof(runtimeClass) / sizeof(runtimeClass[0])) - 1),
         &className);
 
-    ComPtr<ICoreApplicationStatics> coreApplication;
+    ComPtr<ICoreApplication> coreApplication;
     if (SUCCEEDED(hr))
     {
         hr = RoGetActivationFactory(
@@ -98,19 +84,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             IID_PPV_ARGS(&coreApplication));
     }
 
-    if (className != nullptr)
-    {
-        WindowsDeleteString(className);
-    }
+    if (className != nullptr) WindowsDeleteString(className);
 
     if (SUCCEEDED(hr))
     {
         ComPtr<ABI::Windows::ApplicationModel::Core::IFrameworkViewSource> source;
         hr = Make<hn::host::App>().As(&source);
-        if (SUCCEEDED(hr))
-        {
-            hr = coreApplication->Run(source.Get());
-        }
+        if (SUCCEEDED(hr)) hr = coreApplication->Run(source.Get());
     }
 
     RoUninitialize();
