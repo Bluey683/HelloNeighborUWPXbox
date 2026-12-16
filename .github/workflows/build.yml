@@ -46,34 +46,40 @@ jobs:
         uses: microsoft/setup-msbuild@v2
         with:
           msbuild-architecture: x64
-      - name: Install UWP C++ build components
+      - name: Install UWP C++ and Windows SDK components
         shell: pwsh
         run: |
           $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vs_installer.exe'
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
           if (-not $vsPath -or -not (Test-Path $installer)) { throw 'Visual Studio Installer or installation was not found.' }
-          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.Workload.Universal --add Microsoft.VisualStudio.ComponentGroup.UWP.Support --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --includeRecommended --quiet --norestart
-          if ($LASTEXITCODE -ne 0) { throw "Visual Studio UWP component installation failed with exit code $LASTEXITCODE" }
-      - name: Detect an installed Windows SDK with UWP props
+          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.Workload.Universal --add Microsoft.VisualStudio.ComponentGroup.UWP.Support --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --add Microsoft.VisualStudio.Component.Windows10SDK.19041 --add Microsoft.VisualStudio.Component.Windows11SDK.22621 --includeRecommended --quiet --norestart --wait
+          $installerExitCode = $LASTEXITCODE
+          if ($installerExitCode -notin @(0, 3010)) { throw "Visual Studio UWP/Windows SDK component installation failed with exit code $installerExitCode" }
+      - name: Detect installed Windows SDK with UWP props
         shell: pwsh
         run: |
           $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
           $platformRoot = Join-Path $sdkRoot 'Platforms\UAP'
           $includeRoot = Join-Path $sdkRoot 'Include'
-          if (-not (Test-Path $platformRoot) -or -not (Test-Path $includeRoot)) {
-            throw "Windows 10 SDK installation was not found under: $sdkRoot"
-          }
+          if (-not (Test-Path $platformRoot) -or -not (Test-Path $includeRoot)) { throw "Windows 10 SDK installation was not found under: $sdkRoot" }
 
-          $sdkCandidates = Get-ChildItem -Path $platformRoot -Directory |
-            Where-Object {
-              (Test-Path (Join-Path $_.FullName 'Windows.props')) -and
-              (Test-Path (Join-Path $includeRoot $_.Name))
-            } |
-            Sort-Object { [version]$_.Name } -Descending
+          $sdkCandidates = @(
+            Get-ChildItem -Path $platformRoot -Directory |
+              Where-Object {
+                $version = $_.Name
+                (Test-Path (Join-Path $_.FullName 'Windows.props')) -and
+                (Test-Path (Join-Path $includeRoot $version))
+              } |
+              Sort-Object { [version]$_.Name } -Descending
+          )
 
-          if (-not $sdkCandidates) {
-            throw "No installed Windows SDK contains both UAP Windows.props and matching Include files under $sdkRoot"
+          if ($sdkCandidates.Count -eq 0) {
+            Write-Host 'Installed UAP platform folders:'
+            Get-ChildItem -Path $platformRoot -Force | Select-Object FullName
+            Write-Host 'Installed SDK Include folders:'
+            Get-ChildItem -Path $includeRoot -Directory | Select-Object FullName
+            throw "No Windows SDK with UAP Windows.props was found under $sdkRoot. The Windows SDK components may not have installed."
           }
 
           $sdkVersion = $sdkCandidates[0].Name
@@ -83,9 +89,6 @@ jobs:
           $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
           $uwpTargetName = 'Microsoft.Windows.UI.Xaml.Cpp.targets'
           $uwpTargets = Get-ChildItem -Path @($vsPath, (Join-Path ${env:ProgramFiles(x86)} 'MSBuild')) -Filter $uwpTargetName -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-
-          if (-not (Test-Path $sdkInclude)) { throw "Windows SDK headers not found: $sdkInclude" }
-          if (-not (Test-Path (Join-Path $uapPlatform 'Windows.props'))) { throw "UWP Windows.props not found for SDK $sdkVersion" }
           if (-not $uwpTargets) { throw "UWP C++ MSBuild target '$uwpTargetName' was not found. The UWP C++ workload did not install correctly." }
 
           "WINDOWS_SDK_VERSION=$sdkVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
