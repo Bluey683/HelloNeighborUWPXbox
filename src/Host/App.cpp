@@ -7,7 +7,7 @@
 
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Make;
-using ABI::Windows::ApplicationModel::Core::ICoreApplicationStatics;
+using ABI::Windows::ApplicationModel::Core::ICoreApplication;
 using ABI::Windows::ApplicationModel::Core::IFrameworkView;
 
 namespace hn::host
