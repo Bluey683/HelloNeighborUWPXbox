@@ -54,16 +54,22 @@ jobs:
           $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
           if (-not $vsPath -or -not (Test-Path $installer)) { throw 'Visual Studio Installer or installation was not found.' }
 
-          # Install the UWP C++ workload and the SDK components through VS Installer.
-          # Do not depend on winget: it is not present on all hosted Windows runners.
-          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.Workload.Universal --add Microsoft.VisualStudio.ComponentGroup.UWP.Support --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --add Microsoft.VisualStudio.Component.Windows11SDK.22621 --add Microsoft.VisualStudio.Component.Windows10SDK.19041 --quiet --norestart --wait
+          # Install UWP C++ support. The hosted runner may not have winget,
+          # so install the SDK from Microsoft's official standalone bootstrapper.
+          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.Workload.Universal --add Microsoft.VisualStudio.ComponentGroup.UWP.Support --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --quiet --norestart --wait
           $installerExitCode = $LASTEXITCODE
-          if ($installerExitCode -notin @(0, 3010)) { throw "Visual Studio UWP/Windows SDK installation failed with exit code $installerExitCode" }
+          if ($installerExitCode -notin @(0, 3010)) { throw "Visual Studio UWP workload installation failed with exit code $installerExitCode" }
+
+          $sdkSetup = Join-Path $env:RUNNER_TEMP 'winsdksetup.exe'
+          Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2311806' -OutFile $sdkSetup
+          if (-not (Test-Path $sdkSetup) -or (Get-Item $sdkSetup).Length -lt 100000) { throw 'Microsoft Windows SDK bootstrapper download failed or was incomplete.' }
+          $sdkProcess = Start-Process -FilePath $sdkSetup -ArgumentList '/quiet','/norestart' -Wait -PassThru
+          if ($sdkProcess.ExitCode -notin @(0, 3010)) { throw "Windows SDK standalone installer failed with exit code $($sdkProcess.ExitCode)" }
 
           $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
           $platformRoot = Join-Path $sdkRoot 'Platforms\UAP'
           $includeRoot = Join-Path $sdkRoot 'Include'
-          $deadline = (Get-Date).AddMinutes(2)
+          $deadline = (Get-Date).AddMinutes(3)
           do {
             $sdkCandidates = @()
             if ((Test-Path $platformRoot) -and (Test-Path $includeRoot)) {
@@ -80,11 +86,9 @@ jobs:
           } while ((Get-Date) -lt $deadline)
 
           if ($sdkCandidates.Count -eq 0) {
-            Write-Host 'Windows Kits contents after Visual Studio Installer:'
-            Get-ChildItem -Path $sdkRoot -Force -ErrorAction SilentlyContinue | Select-Object FullName
-            Write-Host 'UAP platform folders:'
-            Get-ChildItem -Path $platformRoot -Force -ErrorAction SilentlyContinue | Select-Object FullName
-            throw "No Windows SDK with UAP Windows.props was installed under $sdkRoot."
+            Write-Host 'Windows Kits directory tree:'
+            Get-ChildItem -Path $sdkRoot -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 100 FullName
+            throw "Microsoft SDK installer completed, but no UAP Windows.props was found under $sdkRoot."
           }
 
           $sdkVersion = $sdkCandidates[0].Name
