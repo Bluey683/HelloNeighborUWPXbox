@@ -54,17 +54,12 @@ jobs:
           $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
           if (-not $vsPath -or -not (Test-Path $installer)) { throw 'Visual Studio Installer or installation was not found.' }
 
-          # Install UWP C++ support. The hosted runner may not have winget,
-          # so install the SDK from Microsoft's official standalone bootstrapper.
-          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.Workload.Universal --add Microsoft.VisualStudio.ComponentGroup.UWP.Support --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --quiet --norestart --wait
+          # Install UWP C++ support and the Windows SDK through the Visual Studio
+          # Installer. Avoid the standalone SDK bootstrapper (exit code 2008 on
+          # hosted runners) and explicitly request the SDK components.
+          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.Workload.Universal --add Microsoft.VisualStudio.ComponentGroup.UWP.Support --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --add Microsoft.VisualStudio.Component.Windows10SDK.19041 --add Microsoft.VisualStudio.Component.Windows11SDK.22621 --quiet --norestart --wait
           $installerExitCode = $LASTEXITCODE
-          if ($installerExitCode -notin @(0, 3010)) { throw "Visual Studio UWP workload installation failed with exit code $installerExitCode" }
-
-          $sdkSetup = Join-Path $env:RUNNER_TEMP 'winsdksetup.exe'
-          Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2311806' -OutFile $sdkSetup
-          if (-not (Test-Path $sdkSetup) -or (Get-Item $sdkSetup).Length -lt 100000) { throw 'Microsoft Windows SDK bootstrapper download failed or was incomplete.' }
-          $sdkProcess = Start-Process -FilePath $sdkSetup -ArgumentList '/quiet','/norestart' -Wait -PassThru
-          if ($sdkProcess.ExitCode -notin @(0, 3010)) { throw "Windows SDK standalone installer failed with exit code $($sdkProcess.ExitCode)" }
+          if ($installerExitCode -notin @(0, 3010)) { throw "Visual Studio UWP/Windows SDK component installation failed with exit code $installerExitCode" }
 
           $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
           $platformRoot = Join-Path $sdkRoot 'Platforms\UAP'
